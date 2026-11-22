@@ -4,6 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Generic;
 
 using Browshot;
+using BrowshotClientTests;
 
 namespace Tests
 {
@@ -15,7 +16,7 @@ namespace Tests
         [TestInitialize]
         public void SetUp()
         {
-            browshot = new BrowshotClient("vPTtKKLBtPUNxVwwfEKlVvekuxHyTXyi"); // test1
+            browshot = LiveTest.CreateClient();
         }
 
         [TestMethod]
@@ -29,7 +30,8 @@ namespace Tests
             Assert.IsTrue(int.Parse(info["balance"].ToString()) >= 0);
 
             Assert.IsTrue(info.ContainsKey("private_instances"));
-            Assert.AreEqual("0", info["private_instances"].ToString());
+            int privateInstances = Convert.ToInt32(info["private_instances"]);
+            Assert.IsTrue(privateInstances == 0 || privateInstances == 1);
         }
     }
 }

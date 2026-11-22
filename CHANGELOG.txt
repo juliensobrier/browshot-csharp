@@ -1,0 +1,11 @@
+Browshot C# library changelog
+============================
+
+1.32.0
+
+- Add ScreenshotPdf and ScreenshotPdfFile for PDF downloads.
+- Add ScreenshotVideo and ScreenshotVideoFile for WebM, MP4, and GIF downloads.
+- Encode floating-point arguments with a decimal point, including video_scale.
+- Document API 1.32 options, country instance IDs, and credit costs.
+- Use an environment variable for live test credentials and explicit fixture IDs
+  for tests that host, share, or delete a capture.

@@ -65,4 +65,25 @@ namespace BrowshotClientTests
             
         }
     }
+
+    internal static class LiveTest
+    {
+        public static BrowshotClient CreateClient()
+        {
+            string key = Environment.GetEnvironmentVariable("BROWSHOT_API_KEY");
+            if (String.IsNullOrWhiteSpace(key))
+                Assert.Inconclusive("Set BROWSHOT_API_KEY to run live tests.");
+
+            return new BrowshotClient(key);
+        }
+
+        public static int FixtureId(string variable)
+        {
+            int id;
+            if (!Int32.TryParse(Environment.GetEnvironmentVariable(variable), out id) || id <= 0)
+                Assert.Inconclusive("Set " + variable + " to an owned test capture ID.");
+
+            return id;
+        }
+    }
 }

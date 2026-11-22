@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 
 using Browshot;
+using BrowshotClientTests;
 
 namespace Tests
 {
@@ -16,7 +17,7 @@ namespace Tests
         [TestInitialize]
         public void SetUp()
         {
-            browshot = new BrowshotClient("vPTtKKLBtPUNxVwwfEKlVvekuxHyTXyi", false); // vPTtKKLBtPUNxVwwfEKlVvekuxHyTXyi=test1
+            browshot = LiveTest.CreateClient();
         }
 
         [TestMethod]

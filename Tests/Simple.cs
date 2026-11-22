@@ -7,6 +7,7 @@ using System.Drawing;
 using System.IO;
 
 using Browshot;
+using BrowshotClientTests;
 
 namespace Tests
 {
@@ -18,7 +19,7 @@ namespace Tests
         [TestInitialize]
         public void SetUp()
         {
-            browshot = new BrowshotClient("vPTtKKLBtPUNxVwwfEKlVvekuxHyTXyi"); // test1
+            browshot = LiveTest.CreateClient();
         }
 
         [TestMethod]
@@ -29,9 +30,17 @@ namespace Tests
             Assert.IsTrue(thumbnail.Size.Height >= 768, thumbnail.Size.Height.ToString());
             Assert.IsTrue(thumbnail.Size.Width >= 1024, thumbnail.Size.Width.ToString());
 
-            string folder = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
-            string file = folder + "/browshot-simple.png";
-            thumbnail.Save(file);
+            string file = Path.GetTempFileName();
+            try
+            {
+                thumbnail.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+                Assert.IsTrue(new FileInfo(file).Length > 0);
+            }
+            finally
+            {
+                thumbnail.Dispose();
+                File.Delete(file);
+            }
         }
     }
 }

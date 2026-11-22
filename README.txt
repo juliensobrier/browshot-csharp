@@ -30,3 +30,69 @@ The full documentation is available at https://browshot.com/api/command-line/win
 This is the very first release of the C# library. Documentation is missing, take a look at the unit tests to understand how to use the library.
 
 The API calls return Dictionary<string, Object>. This will likely change to stronger types in future releases.
+
+== API 1.32 ==
+
+Pass capture options to ScreenshotCreate in its existing Hashtable argument.
+
+    var client = new BrowshotClient(Environment.GetEnvironmentVariable("BROWSHOT_API_KEY"));
+    var screenshot = client.ScreenshotCreate("https://example.com/", new Hashtable
+    {
+        { "instance_id", 373 }, { "pdf", 1 }, { "pdf_format", "a4" },
+        { "pdf_margin", "10mm" }, { "device_scale", 2 }, { "hide_ads", 1 }
+    });
+
+This requests a PDF and a retina screenshot from Chrome in France. Use
+ScreenshotInfo to check the returned screenshot ID until status is "finished",
+then download the file.
+
+    byte[] pdf = client.ScreenshotPdf(id);
+    string saved = client.ScreenshotPdfFile(id, "example.pdf");
+
+For a recording, set video=1 when creating the screenshot. Use video_format to
+request webm (default), mp4, or gif. For example, this records a five-second
+animated GIF at half the viewport dimensions.
+
+    var recording = client.ScreenshotCreate("https://example.com/", new Hashtable
+    {
+        { "instance_id", 373 }, { "video", 1 }, { "video_format", "gif" },
+        { "video_duration", 5 }, { "video_scale", 0.5 }
+    });
+
+After the recording is finished, retrieve the bytes or save them directly.
+
+    byte[] video = client.ScreenshotVideo(id);
+    string savedVideo = client.ScreenshotVideoFile(id, "example.gif");
+
+The download methods return null when the artifact is unavailable. The file
+helpers use the path supplied by the caller and return that path on success or
+null if the download or write fails. An MP4 request can produce WebM when MP4
+encoding is unavailable. The client preserves the returned bytes.
+
+PDF options include pdf_format (letter, a4, legal), pdf_background,
+pdf_one_page, pdf_landscape, pdf_margin, and pdf_margin_top, pdf_margin_bottom,
+pdf_margin_left, and pdf_margin_right. Video options include video_duration
+(1 to 30 seconds), video_quality (0 to 63), video_fps (1 to 30), and
+video_scale (0.1 to 1). GIF uses 20 fps.
+
+Choose a country through instance_id. The IDs below are ordered Chrome,
+Firefox, iPhone 12, and Samsung S20.
+
+    France          373  374  375  376
+    India           377  378  379  380
+    Finland         381  382  383  384
+    United Kingdom  385  386  387  388
+
+Each of these instances costs one credit before options. PDF adds one credit.
+Recording adds one credit for every started five seconds of requested duration.
+PDF and video require a paid Chrome-based instance. Video requires device scale
+1. Retina and ad blocking add no credits, and downloads are free.
+
+== TESTS ==
+
+Run the MSTest tests in the Tests project. Set BROWSHOT_API_KEY to enable live
+tests. Use BROWSHOT_SCREENSHOT_ID for an owned, finished screenshot and
+BROWSHOT_PDF_ID, BROWSHOT_WEBM_ID, BROWSHOT_MP4_ID, and BROWSHOT_GIF_ID for
+finished captures with those artifacts. Use disposable captures for the
+optional hosting, sharing, and deletion tests. Those tests require separate
+BROWSHOT_HOST_ID, BROWSHOT_SHARE_ID, and BROWSHOT_DELETE_ID values.
