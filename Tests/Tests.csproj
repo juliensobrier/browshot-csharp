@@ -38,6 +38,7 @@
     <Reference Include="System" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <Choose>
     <When Condition="('$(VisualStudioVersion)' == '10.0' or '$(VisualStudioVersion)' == '') and '$(TargetFrameworkVersion)' == 'v3.5'">
@@ -55,6 +56,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Base.cs" />
     <Compile Include="Artifact.cs" />
+    <Compile Include="ApiV2.cs" />
     <Compile Include="Screenshot.cs" />
     <Compile Include="Account.cs" />
     <Compile Include="Instance.cs" />

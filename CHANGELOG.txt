@@ -1,6 +1,17 @@
 Browshot C# library changelog
 ============================
 
+2.0.1
+
+- Add a README and the MIT license to the NuGet package.
+
+2.0.0
+
+- Select API v1 for legacy capture options and API v2 for shared calls and new options.
+- Support synchronous v2 captures, device discovery, and app management.
+- Support bulk, batch, and crawl captures with v2 browser settings.
+- Add screenshot search and rendered HTML downloads for both API versions.
+
 1.32.0
 
 - Add ScreenshotPdf and ScreenshotPdfFile for PDF downloads.

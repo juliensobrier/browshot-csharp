@@ -19,7 +19,7 @@ namespace BrowshotClientTests
         [TestMethod]
         public void TestAPIVersion()
         {
-            Assert.AreEqual(browshot.APIVersion, new Version(1,32));
+            Assert.AreEqual(browshot.APIVersion, new Version(2,0));
         }
     }
 }

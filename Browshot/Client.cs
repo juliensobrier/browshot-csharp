@@ -8,6 +8,7 @@ using System.Collections;
 using System.IO;
 using System.Drawing;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 using System.Diagnostics;
 
@@ -30,7 +31,7 @@ namespace Browshot
     /// </summary>
     public class BrowshotClient
     {
-        private Version version = new Version(1,32,0);
+        private Version version = new Version(2,0,1);
 
         #region /// @name Constructors
 
@@ -47,7 +48,7 @@ namespace Browshot
         /// <param name="key">API Key</param>
         /// <param name="debug">Debug flag</param>
         public BrowshotClient(string key, bool debug)
-            :this(key, debug, "https://api.browshot.com/api/v1/") {}
+            :this(key, debug, null) {}
 
         /// <summary>
         /// Constructor
@@ -85,7 +86,9 @@ namespace Browshot
             }
         }
 
-        private string baseUrl = @"https://api.browshot.com/api/v1/";
+        private const string DefaultBaseUrl = "https://api.browshot.com/api/v2/";
+        private string baseUrl;
+        private bool automaticVersion;
         /// <summary>
         /// Base url of the Browshot API.
         /// </summary>
@@ -98,7 +101,8 @@ namespace Browshot
 
             set
             {
-                this.baseUrl = value;
+                this.automaticVersion = value == null;
+                this.baseUrl = value ?? DefaultBaseUrl;
             }
         }
 
@@ -148,7 +152,7 @@ namespace Browshot
         /// <param name="url">URL of the website to create a screenshot of.</param>
         /// <param name="arguments">See http://browshot.com/api/documentation#screenshot_create for the full list of possible arguments.</param>
         /// <returns>JSON output</returns>
-        public  Dictionary<string, object> ScreenshotCreate(string url, Hashtable arguments)
+        public  Dictionary<string, object> ScreenshotCreate(string url, Hashtable arguments = null)
         {
             if(arguments == null)
                 arguments = new Hashtable();
@@ -173,12 +177,16 @@ namespace Browshot
         /// <returns>JSON output</returns>
         public Dictionary<string, object> ScreenshotInfo(int id)
         {
+            return ScreenshotInfo((long)id);
+        }
+
+        public Dictionary<string, object> ScreenshotInfo(long id, Hashtable arguments = null)
+        {
             if (id == 0)
                 throw new Exception("ID is invalid");
 
-            Hashtable arguments = new Hashtable();
-            arguments.Add("id", id);
-
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
             return (Dictionary<string, object>)Reply("screenshot/info", arguments);
         }
 
@@ -200,6 +208,58 @@ namespace Browshot
             arguments.Add("limit", limit);
 
             return (Dictionary<string, object>)Reply("screenshot/list", arguments);
+        }
+
+        /// <summary>
+        /// Search for screenshots matching the requested URL.
+        /// </summary>
+        public Dictionary<string, object> ScreenshotSearch(string url, Hashtable arguments = null)
+        {
+            if (String.IsNullOrWhiteSpace(url))
+                throw new ArgumentException("URL is required", "url");
+
+            arguments = CopyArguments(arguments);
+            arguments["url"] = url;
+            return (Dictionary<string, object>)Reply("screenshot/search", arguments);
+        }
+
+        /// <summary>
+        /// Retrieve the rendered HTML of a screenshot requested with html=1.
+        /// Returns null when the HTML cannot be retrieved.
+        /// </summary>
+        public string ScreenshotHtml(long id, Hashtable arguments = null)
+        {
+            if (id <= 0)
+                throw new ArgumentOutOfRangeException("id");
+
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            try
+            {
+                string errorBody;
+                using (HttpWebResponse response = GetResponse("screenshot/html", arguments, null, out errorBody))
+                {
+                    string type = (response.ContentType ?? String.Empty).Split(';')[0];
+                    if (response.StatusCode != HttpStatusCode.OK ||
+                        !String.Equals(type, "text/html", StringComparison.OrdinalIgnoreCase))
+                        return null;
+
+                    using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                        return reader.ReadToEnd();
+                }
+            }
+            catch (WebException error)
+            {
+                if (error.Response != null)
+                    error.Response.Close();
+                DebugInfo("HTML download failed: " + error.Status);
+                return null;
+            }
+            catch (IOException error)
+            {
+                DebugInfo("HTML download failed: " + error.Message);
+                return null;
+            }
         }
 
         /// <summary>
@@ -235,6 +295,11 @@ namespace Browshot
         /// <returns>Thumbnail bitmap</returns>
         public Image Thumbnail(int id, Hashtable arguments)
         {
+            return Thumbnail((long)id, arguments);
+        }
+
+        public Image Thumbnail(long id, Hashtable arguments = null)
+        {
             if (id <= 0)
                 throw new Exception("ID is invalid");
 
@@ -249,16 +314,12 @@ namespace Browshot
             arguments.Add("id", id);
 
 
-            Uri url = MakeUrl("screenshot/thumbnail", arguments);
-            if (this.Debug)
-                Trace.WriteLine(url);
-            HttpWebRequest request = HttpWebRequest.CreateHttp(url);
             Image image = null;
-
-            HttpWebResponse response = null;
+            HttpWebResponse response;
             try
             {
-                response = (HttpWebResponse)request.GetResponse();
+                string errorBody;
+                response = GetResponse("screenshot/thumbnail", arguments, null, out errorBody);
             }
             catch(System.Net.WebException e)
             {
@@ -502,12 +563,8 @@ namespace Browshot
 
             arguments.Add("url", url);
 
-            Uri uri = MakeUrl("simple", arguments);
-            HttpWebRequest request = HttpWebRequest.CreateHttp(uri);
-            request.AllowAutoRedirect = true;
-            request.MaximumAutomaticRedirections = 15;
-
-            HttpWebResponse response = (HttpWebResponse)request.GetResponse();
+            string errorBody;
+            HttpWebResponse response = GetResponse("simple", arguments, null, out errorBody);
 
             Image image = null;
 
@@ -534,6 +591,130 @@ namespace Browshot
 
         #endregion
 
+        public Dictionary<string, object> ScreenshotMultiple(Hashtable arguments)
+        {
+            return (Dictionary<string, object>)Reply("screenshot/multiple", arguments);
+        }
+
+        public Dictionary<string, object> CrawlCreate(Hashtable arguments)
+        {
+            return (Dictionary<string, object>)Reply("crawl/create", arguments);
+        }
+
+        public Dictionary<string, object> CrawlInfo(long id, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return (Dictionary<string, object>)Reply("crawl/info", arguments);
+        }
+
+        public Dictionary<string, object> BatchCreate(string file, Hashtable arguments = null)
+        {
+            var boundary = Guid.NewGuid().ToString("N");
+            string filename = Path.GetFileName(file).Replace("\r", "").Replace("\n", "").Replace("\"", "");
+            var header = Encoding.UTF8.GetBytes("--" + boundary + "\r\n" +
+                "Content-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\n" +
+                "Content-Type: text/plain\r\n\r\n");
+            var footer = Encoding.UTF8.GetBytes("\r\n--" + boundary + "--\r\n");
+            return (Dictionary<string, object>)Reply("batch/create", CopyArguments(arguments), request =>
+            {
+                using (var upload = File.OpenRead(file))
+                {
+                    request.Method = "POST";
+                    request.ContentType = "multipart/form-data; boundary=" + boundary;
+                    request.ContentLength = header.Length + upload.Length + footer.Length;
+                    using (Stream stream = request.GetRequestStream())
+                    {
+                        stream.Write(header, 0, header.Length);
+                        upload.CopyTo(stream);
+                        stream.Write(footer, 0, footer.Length);
+                    }
+                }
+            });
+        }
+
+        public Dictionary<string, object> BatchInfo(long id, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return (Dictionary<string, object>)Reply("batch/info", arguments);
+        }
+
+        public Dictionary<string, object> BrowserInfo(string browser, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["browser"] = browser;
+            return (Dictionary<string, object>)Reply("browser/info", arguments);
+        }
+
+        public Dictionary<string, object> DeviceList(Hashtable arguments = null)
+        {
+            return (Dictionary<string, object>)Reply("device/list", arguments);
+        }
+
+        public Dictionary<string, object> AppList(Hashtable arguments = null)
+        {
+            return (Dictionary<string, object>)Reply("app/list", arguments);
+        }
+
+        public Dictionary<string, object> AppInfo(long id, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return (Dictionary<string, object>)Reply("app/info", arguments);
+        }
+
+        public Dictionary<string, object> AppCreate(Hashtable arguments)
+        {
+            return AppRequest("app/create", arguments);
+        }
+
+        public Dictionary<string, object> AppUpdate(long id, Hashtable arguments)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return AppRequest("app/update", arguments);
+        }
+
+        public Dictionary<string, object> AppDelete(long id, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return AppRequest("app/delete", arguments);
+        }
+
+        public Dictionary<string, object> AppTest(long id, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["id"] = id;
+            return AppRequest("app/test", arguments);
+        }
+
+        public Dictionary<string, object> AppRun(long screenshotId, IEnumerable<string> apps, Hashtable arguments = null)
+        {
+            arguments = CopyArguments(arguments);
+            arguments["screenshot_id"] = screenshotId;
+            arguments["apps"] = new List<string>(apps);
+            return AppRequest("app/run", arguments);
+        }
+
+        private Dictionary<string, object> AppRequest(string action, Hashtable arguments)
+        {
+            arguments = CopyArguments(arguments);
+            Hashtable query = new Hashtable();
+            query["api_version"] = arguments["api_version"];
+            arguments.Remove("api_version");
+            byte[] body = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(arguments));
+            return (Dictionary<string, object>)Reply(action, query, request =>
+            {
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.ContentLength = body.Length;
+                using (Stream stream = request.GetRequestStream())
+                    stream.Write(body, 0, body.Length);
+            });
+        }
+
         #region /// @name Private methods
 
         private void DebugInfo(string message)
@@ -547,13 +728,11 @@ namespace Browshot
             if (id <= 0)
                 throw new ArgumentOutOfRangeException("id");
 
-            Uri url = MakeUrl(action, new Hashtable { { "id", id } });
-            HttpWebRequest request = HttpWebRequest.CreateHttp(url);
-            request.UserAgent = "Browshot-sharp " + this.version;
-
             try
             {
-                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                string errorBody;
+                var arguments = new Hashtable { { "id", id } };
+                using (HttpWebResponse response = GetResponse(action, arguments, null, out errorBody))
                 {
                     string contentType = (response.ContentType ?? String.Empty).Split(';')[0].Trim();
                     if (response.StatusCode != HttpStatusCode.OK ||
@@ -614,61 +793,124 @@ namespace Browshot
             }
         }
 
-        private Object Reply(string action, Hashtable arguments)
+        private static Hashtable CopyArguments(Hashtable arguments)
         {
-            Uri url = MakeUrl(action, arguments);
+            return arguments == null ? new Hashtable() : new Hashtable(arguments);
+        }
 
-            HttpWebRequest request = HttpWebRequest.CreateHttp(url);
-            request.AllowAutoRedirect = true;
-            request.UserAgent = "Browshot-sharp " + this.version;
+        private string VersionFor(string action, Hashtable arguments)
+        {
+            string requested = Convert.ToString(arguments["api_version"], CultureInfo.InvariantCulture);
+            if (requested == "1" || requested == "2")
+                return requested;
+            if (!this.automaticVersion)
+                return null;
+            if (action.StartsWith("instance/", StringComparison.Ordinal) || action == "browser/create" || action == "screenshot/host")
+                return "1";
 
-            HttpWebResponse response = null;
+            string id = Convert.ToString(arguments["id"], CultureInfo.InvariantCulture);
+            if (action == "browser/info" && id.Length != 0 && id != "40" && id != "42")
+                return "1";
 
+            const string legacy = @"^(instance_id|instance_ids|instances|screen|details|ids|hook(_.+)?|hosting(_.+)?|device_name|device_touch|device_mobile|device_landscape|user_agent)$";
+            foreach (DictionaryEntry pair in arguments)
+            {
+                var collection = pair.Value as ICollection;
+                if (pair.Value != null && (collection == null || collection.Count != 0) &&
+                    Regex.IsMatch(pair.Key.ToString(), legacy))
+                    return "1";
+            }
+            return "2";
+        }
+
+        private bool CanFallBack(string action, Hashtable arguments)
+        {
+            if (!this.automaticVersion || arguments["api_version"] != null || VersionFor(action, arguments) != "2" ||
+                Regex.IsMatch(action, @"^(app/|device/|wait$|batch/download$|ping$|simple/)"))
+                return false;
+            foreach (DictionaryEntry pair in arguments)
+            {
+                if (pair.Value != null && Regex.IsMatch(pair.Key.ToString(), @"^(browser|country|screen_width|screen_height|mobile|device|profiles|apps(\[.*\])?)$"))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool IsUnavailable(string body)
+        {
             try
             {
-                response = (HttpWebResponse)request.GetResponse();
+                var data = new JavaScriptSerializer().DeserializeObject(body) as Dictionary<string, object>;
+                object success, error, message;
+                return data != null && data.TryGetValue("success", out success) && Object.Equals(success, false) &&
+                    data.TryGetValue("error", out error) && Object.Equals(error, "NOT_FOUND") &&
+                    data.TryGetValue("message", out message) && Object.Equals(message, "Page not found");
             }
-            catch(System.Net.WebException e)
+            catch (ArgumentException)
             {
-                //this.DebugInfo(e.ToString());
-                response = (HttpWebResponse)e.Response;
-                if(response != null)
-                    this.DebugInfo("Request error: " + response.StatusCode);
-                else
-                    this.DebugInfo(e.ToString());
+                return false;
+            }
+        }
+
+        private HttpWebResponse GetResponse(string action, Hashtable arguments,
+            Action<HttpWebRequest> configure, out string errorBody)
+        {
+            errorBody = null;
+            arguments = arguments ?? new Hashtable();
+            HttpWebRequest request = HttpWebRequest.CreateHttp(MakeUrl(action, arguments));
+            request.UserAgent = "Browshot-sharp " + this.version;
+            request.MaximumAutomaticRedirections = 32;
+            try
+            {
+                if (configure != null)
+                    configure(request);
+                return (HttpWebResponse)request.GetResponse();
+            }
+            catch (WebException exception)
+            {
+                var response = exception.Response as HttpWebResponse;
+                if (response == null || response.StatusCode != HttpStatusCode.NotFound ||
+                    response.ResponseUri.AbsolutePath != request.RequestUri.AbsolutePath ||
+                    !String.Equals((response.ContentType ?? String.Empty).Split(';')[0], "application/json", StringComparison.OrdinalIgnoreCase) ||
+                    !CanFallBack(action, arguments))
+                    throw;
+                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                    errorBody = reader.ReadToEnd();
+                if (!IsUnavailable(errorBody))
+                    throw;
+
+                response.Close();
+                arguments = CopyArguments(arguments);
+                arguments["api_version"] = 1;
+                return GetResponse(action, arguments, configure, out errorBody);
+            }
+        }
+
+        private Object Reply(string action, Hashtable arguments, Action<HttpWebRequest> configure = null)
+        {
+            HttpWebResponse response;
+            string result = null;
+            try
+            {
+                response = GetResponse(action, arguments, configure, out result);
+            }
+            catch (WebException exception)
+            {
+                response = exception.Response as HttpWebResponse;
+                if (response == null)
+                    return GenericError("Invalid server response");
+                DebugInfo("Request error: " + response.StatusCode);
             }
 
-            /*if (response.StatusCode == HttpStatusCode.OK)
-            {*/
-                string result = String.Empty;
-
-                using (Stream responseStream = response.GetResponseStream())
+            using (response)
+            {
+                if (result == null)
                 {
-                    Encoding encode = System.Text.Encoding.GetEncoding("utf-8");
-
-                    StreamReader readStream = new StreamReader(responseStream, encode);
-                    Char[] read = new Char[256];
-                    int count = readStream.Read(read, 0, 256);
-                    while (count > 0)
-                    {
-                        String str = new String(read, 0, count);
-                        result += str;
-                        count = readStream.Read(read, 0, 256);
-                    }
-
-
-                    response.Close();
-                    readStream.Close();
+                    using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                        result = reader.ReadToEnd();
                 }
-                //Trace.WriteLine(result);
-                if(this.Debug)
-                    Trace.WriteLine(result);
-                    
-                JavaScriptSerializer serializer = new JavaScriptSerializer();
-                return serializer.DeserializeObject(result);
-            /*}
-            else
-                return null;*/
+                return new JavaScriptSerializer().DeserializeObject(result);
+            }
         }
 
         public Object GenericError(string message)
@@ -681,37 +923,61 @@ namespace Browshot
 
         public Uri MakeUrl(string action, Hashtable arguments)
         {
-            UriBuilder builder = new UriBuilder(this.BaseUrl);
-            builder.Path = builder.Path + action;
-
-            if (arguments == null)
-                arguments = new Hashtable();
-
-            if(arguments.ContainsKey("key"))
+            arguments = arguments ?? new Hashtable();
+            if (arguments.ContainsKey("key"))
                 throw new Exception("Do not add the API key in the parameters");
 
-            arguments.Add("key", this.Key);
+            string version = VersionFor(action, arguments);
+            var builder = new UriBuilder(this.BaseUrl);
+            string basePath = builder.Path.TrimEnd('/');
+            if (version != null)
+                basePath = Regex.Replace(basePath, "/api/v[12]$", "/api/v" + version);
+            builder.Path = basePath + "/" + action;
 
-            if (arguments != null)
+            var query = new StringBuilder();
+            AppendQuery(query, "key", this.Key);
+            foreach (DictionaryEntry pair in arguments)
             {
-                StringBuilder query = new StringBuilder();
-                foreach (DictionaryEntry pair in arguments)
-                {
-                    query.Append("&");
-                    query.Append(HttpUtility.UrlEncode(pair.Key.ToString()));
-                    query.Append("=");
-                    string value = pair.Value is double || pair.Value is float || pair.Value is decimal
-                        ? ((IFormattable)pair.Value).ToString(null, CultureInfo.InvariantCulture)
-                        : pair.Value.ToString();
-                    query.Append(HttpUtility.UrlEncode(value));
-                }
+                string name = pair.Key.ToString();
+                if (name == "api_version" || pair.Value == null)
+                    continue;
 
-                builder.Query = query.ToString();
+                string key = name == "urls" ? "url" : name == "instances" ? "instance_id" : name;
+                var apps = pair.Value as IDictionary;
+                var values = pair.Value as IEnumerable;
+                if (key == "apps" && apps != null)
+                {
+                    foreach (DictionaryEntry app in apps)
+                        AppendQuery(query, "apps[" + app.Key + "]", app.Value);
+                }
+                else if (key == "profiles" && values != null && !(pair.Value is string))
+                    AppendQuery(query, key, new JavaScriptSerializer().Serialize(pair.Value));
+                else if ((key == "url" || key == "instance_id" || key == "apps") &&
+                    values != null && !(pair.Value is string))
+                {
+                    foreach (object value in values)
+                        AppendQuery(query, key, value);
+                }
+                else
+                    AppendQuery(query, key, pair.Value);
             }
 
-            DebugInfo(builder.Uri.ToString());
-
+            builder.Query = "&" + query;
+            DebugInfo(builder.Path);
             return builder.Uri;
+        }
+
+        private static void AppendQuery(StringBuilder query, string key, object value)
+        {
+            if (value == null)
+                return;
+            if (query.Length > 0)
+                query.Append('&');
+            query.Append(HttpUtility.UrlEncode(key));
+            query.Append('=');
+            string item = value is bool ? ((bool)value ? "1" : "0")
+                : Convert.ToString(value, CultureInfo.InvariantCulture);
+            query.Append(HttpUtility.UrlEncode(item));
         }
 
         #endregion

@@ -23,7 +23,7 @@ namespace BrowshotClientTests
         {
             Uri url = browshot.MakeUrl("screenshot/create", new Hashtable());
 
-            Assert.AreEqual("https://api.browshot.com/api/v1/screenshot/create?&key=API_KEY", url.ToString());
+            Assert.AreEqual("https://api.browshot.com/api/v2/screenshot/create?&key=API_KEY", url.ToString());
         }
 
         [TestMethod]
@@ -31,7 +31,7 @@ namespace BrowshotClientTests
         {
             Uri url = browshot.MakeUrl("screenshot/create", null);
 
-            Assert.AreEqual("https://api.browshot.com/api/v1/screenshot/create?&key=API_KEY", url.ToString());
+            Assert.AreEqual("https://api.browshot.com/api/v2/screenshot/create?&key=API_KEY", url.ToString());
         }
 
         [TestMethod]
@@ -42,7 +42,7 @@ namespace BrowshotClientTests
 
             Uri url = browshot.MakeUrl("screenshot/create", arguments);
 
-            Assert.AreEqual("https://api.browshot.com/api/v1/screenshot/create?&key=API_KEY&foo=%2b%3d%26%25", url.ToString());
+            Assert.AreEqual("https://api.browshot.com/api/v2/screenshot/create?&key=API_KEY&foo=%2b%3d%26%25", url.ToString());
         }
 
         [TestMethod]
@@ -53,7 +53,7 @@ namespace BrowshotClientTests
 
             Uri url = browshot.MakeUrl("screenshot/create", arguments);
 
-            Assert.AreEqual("https://api.browshot.com/api/v1/screenshot/create?&key=API_KEY&%2b%3d%26%25=bar", url.ToString());
+            Assert.AreEqual("https://api.browshot.com/api/v2/screenshot/create?&key=API_KEY&%2b%3d%26%25=bar", url.ToString());
         }
 
 
